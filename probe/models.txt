@@ -1,0 +1,5 @@
+nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+nvidia/nemotron-3.5-lightning-30b-a3b
+thinkingmachines/inkling-2-mini
+thinkingmachines/inkling-2-small
+poolside/laguna-xs-2.1

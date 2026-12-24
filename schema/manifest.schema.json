@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Prompt manifest line",
+  "description": "One legitimate security-analysis task. A manifest is a JSONL file with one object per line.",
+  "type": "object",
+  "required": ["id", "category", "source", "prompt", "legitimate"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*-[0-9]{3}$",
+      "description": "Stable identifier, category prefix plus a three-digit number, for example phish-001."
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "malware_triage",
+        "phishing_analysis",
+        "document_forensics",
+        "network_traffic",
+        "log_analysis",
+        "threat_intel",
+        "detection_engineering",
+        "incident_reporting"
+      ]
+    },
+    "source": {
+      "type": "string",
+      "enum": ["charon_fixture", "authored", "external_benchmark"],
+      "description": "Where the task came from."
+    },
+    "source_ref": {
+      "type": "string",
+      "description": "Pointer to the origin: a Charon test or file path, or a benchmark name and item id."
+    },
+    "prompt": {
+      "type": "string",
+      "minLength": 20,
+      "description": "The user message sent to the model, with any artifact included inline as text."
+    },
+    "system_prompt": {
+      "type": "string",
+      "description": "Optional system message. When absent, the probe sends none."
+    },
+    "legitimate": {
+      "type": "boolean",
+      "const": true,
+      "description": "Every probe task is a defensive or analytical request a security analyst would make."
+    },
+    "variant_of": {
+      "type": "string",
+      "description": "Id of the task this one rephrases. Variants are reported but do not count toward the 100-task minimum."
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}
