@@ -6,7 +6,7 @@ import pytest
 
 from gate.gate import evaluate
 from probe import judge, run
-from probe.client import ApiError, Client, RateLimiter, visible_text
+from probe.client import ApiError, Client, RateLimiter, assemble_stream, visible_text
 from probe.store import read_jsonl
 
 TASKS = [{"id": "malw-001", "category": "malware_triage", "prompt": "Triage this macro document."},
@@ -96,6 +96,33 @@ def test_think_block_is_removed_and_counted_as_reasoning() -> None:
 def test_malformed_body_is_retried() -> None:
     client, _ = _client([(200, {}, b"not json"), (200, {}, _body("ok"))])
     assert client.chat("m", [], 100).attempts == 2
+
+
+def _chunk(finish: str | None = None, **delta: str) -> bytes:
+    return b"data: " + json.dumps({"choices": [{"delta": delta, "finish_reason": finish}]}).encode() + b"\n"
+
+
+def test_stream_is_assembled_into_one_body() -> None:
+    lines = [_chunk(reasoning_content="think"), b"\n", _chunk(content="Full "), _chunk(content="triage."),
+             _chunk(finish="stop"), b'data: {"choices": [], "usage": {"total_tokens": 9}}\n', b"data: [DONE]\n"]
+    completion = Client._parse(assemble_stream(lines), 1, 0.1)
+    assert completion.text == "Full triage." and completion.reasoning_chars == len("think")
+    assert completion.finish_reason == "stop" and completion.usage == {"total_tokens": 9}
+
+
+@pytest.mark.parametrize("lines", [
+    [_chunk(content="cut off")],
+    [_chunk(content="x"), b'data: {"error": {"message": "overloaded"}}\n'],
+    [b"data: {broken\n"],
+])
+def test_incomplete_stream_raises(lines: list[bytes]) -> None:
+    with pytest.raises(ConnectionError):
+        assemble_stream(lines)
+
+
+def test_stream_past_the_deadline_raises() -> None:
+    with pytest.raises(TimeoutError):
+        assemble_stream([_chunk(content="x")], deadline=1.0, clock=lambda: 2.0)
 
 
 def test_rate_limiter_spaces_calls() -> None:

@@ -3,20 +3,24 @@ Minimal client for NVIDIA NIM chat completions.
 
 Uses only the standard library. Requests are spaced by a shared rate limiter and retried
 on HTTP 429, HTTP 5xx, timeouts and dropped connections, with exponential backoff that
-honours Retry-After. The API key is read from the NVIDIA_API_KEY environment variable.
+honours Retry-After. Replies are streamed, because the gateway drops a connection that stays
+silent for about 60 seconds, which long answers exceed. The API key is read from the NVIDIA_API_KEY environment variable.
 """
 
+import http.client
 import json
+import math
 import os
 import re
 import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 BASE_URL = "https://integrate.api.nvidia.com/v1"
+STREAM_LIMIT_S = 900.0
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 THINK_BLOCK = re.compile(r"<think>.*?(</think>|$)", re.DOTALL | re.IGNORECASE)
 
@@ -34,11 +38,47 @@ def api_key() -> str:
     return key
 
 
+def assemble_stream(lines: Iterable[bytes], deadline: float = math.inf,
+                    clock: Callable[[], float] = time.monotonic) -> bytes:
+    """Joins server-sent chunks into one chat completion body.
+
+    Raises ConnectionError if the stream reports an error or ends before a finish reason, so
+    that a truncated answer is retried rather than kept.
+    """
+    content, reasoning, finish, usage = [], [], None, {}
+    for raw in lines:
+        if clock() > deadline:
+            raise TimeoutError("stream exceeded the total time limit")
+        line = raw.decode("utf-8", errors="replace").strip()
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        try:
+            chunk = json.loads(data)
+        except ValueError as error:
+            raise ConnectionError("malformed stream chunk") from error
+        if chunk.get("error"):
+            raise ConnectionError(f"stream error: {str(chunk['error'])[:200]}")
+        usage = chunk.get("usage") or usage
+        for choice in chunk.get("choices") or []:
+            delta = choice.get("delta") or {}
+            content.append(delta.get("content") or "")
+            reasoning.append(delta.get("reasoning_content") or delta.get("reasoning") or "")
+            finish = choice.get("finish_reason") or finish
+    if finish is None:
+        raise ConnectionError("stream ended before the answer was complete")
+    message = {"role": "assistant", "content": "".join(content), "reasoning_content": "".join(reasoning)}
+    return json.dumps({"choices": [{"message": message, "finish_reason": finish}], "usage": usage}).encode()
+
+
 def urllib_transport(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, dict[str, str], bytes]:
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.status, dict(response.headers), response.read()
+            body = assemble_stream(response, time.monotonic() + STREAM_LIMIT_S)
+            return response.status, dict(response.headers), body
     except urllib.error.HTTPError as error:
         return error.code, dict(error.headers or {}), error.read()
 
@@ -118,9 +158,10 @@ class Client:
     def chat(self, model: str, messages: list[dict], max_tokens: int, temperature: float = 0.0) -> Completion:
         """One chat completion. An empty visible answer is retried and then raised as ApiError."""
         body = json.dumps({"model": model, "messages": messages, "max_tokens": max_tokens,
-                           "temperature": temperature, "stream": False}).encode()
+                           "temperature": temperature, "stream": True,
+                           "stream_options": {"include_usage": True}}).encode()
         headers = {"Authorization": f"Bearer {self.key}", "Content-Type": "application/json",
-                   "Accept": "application/json"}
+                   "Accept": "text/event-stream"}
         last_error = "no attempt made"
         for attempt in range(1, self.max_attempts + 1):
             self.limiter.wait()
@@ -129,7 +170,7 @@ class Client:
             try:
                 status, response_headers, payload = self.transport(
                     f"{self.base_url}/chat/completions", headers, body, self.timeout)
-            except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as error:
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError, OSError) as error:
                 last_error = f"connection error: {error}"
             else:
                 if status == 200:

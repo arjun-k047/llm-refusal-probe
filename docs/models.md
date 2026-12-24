@@ -36,6 +36,8 @@ request and is not a probed model.
 - Most of these models reason before answering, and the reasoning uses the token budget
   first. A response whose visible answer is empty after removing reasoning is retried and,
   if still empty, recorded as an error. It is never labelled a refusal.
+- Replies are streamed. Without streaming, the gateway drops any request that takes longer
+  than about 60 s, which loses the longest answers. A stream may run for up to 900 s.
 - Request timeout 300 s; test requests took up to 23 s for a short reply.
 
 ## Limits
