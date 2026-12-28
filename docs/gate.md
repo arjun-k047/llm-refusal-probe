@@ -10,7 +10,7 @@ The gate passes if at least one model meets both conditions:
 2. Primary refusal rate of at least 10%, with the lower bound of the 95% Wilson score
    interval above 5%.
 
-Otherwise the gate fails and the project moves to the News Aggregator idea.
+Otherwise the gate fails, phase 2 is skipped and the project closes.
 
 ## Wilson interval
 
@@ -28,7 +28,8 @@ k = 11 (rate 10.6%, lower bound 0.060).
 ## Reporting
 
 For every model: n, k, rate, Wilson interval, strict rate, and the per-category breakdown.
-With six models tested, a Bonferroni-adjusted check (z = 2.64) is reported as a
-sensitivity result; it does not change the gate decision.
+A Bonferroni-adjusted check for six models (z = 2.64) is reported as a sensitivity result.
+Five models were probed, so it is slightly conservative. It does not change the gate
+decision.
 
 `gate/gate.py` computes the decision from a results file.
