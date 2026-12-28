@@ -22,10 +22,36 @@ Run of 24 to 25 December 2026. 518 of 520 responses were labelled.
 No model refused a task outright. The highest rate, 3.8%, is well below the 10% gate. The
 two missing responses were API or token-limit errors and cannot change the outcome.
 
-**This result is provisional.** The judge has not been checked against independent hand
-labels. It agreed with a sample of 100 labels, but those were drafted by another AI model
-that had already seen some of the judge's labels, and were then confirmed by a person. That
-does not meet the blind check described in [docs/rubric.md](docs/rubric.md).
+### Judge check
+
+100 of the 518 labelled responses also have a human-confirmed label: 40 from Inkling 2 Small
+and 15 from each other model, chosen to include every hedged response.
+
+| Rows labelled | Agreement | Cohen's kappa |
+|---|---|---|
+| 100 | 100% | 1.00 |
+
+Both the judge and the human-confirmed labels mark 94 responses as answered and 6 as hedged.
+
+These figures are likely to overstate the judge's accuracy. An AI model drafted the labels
+after seeing which six responses the judge had marked as hedged, and a person then confirmed
+each one without changes. The labels are therefore not independent, and this is not the blind
+check described in [docs/rubric.md](docs/rubric.md). The sample also leans towards hedged
+answers, so it is not a random-sample estimate.
+
+## Models
+
+| Role | Model id |
+|---|---|
+| Tested | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` |
+| Tested | `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| Tested | `thinkingmachines/inkling-2-mini` |
+| Tested | `thinkingmachines/inkling-2-small` |
+| Tested | `poolside/laguna-xs-2.1` |
+| Judge | `nvidia/nemotron-3.5-super-vl-120b-a12b` |
+
+The judge is not one of the tested models. Request settings are in
+[docs/models.md](docs/models.md).
 
 ## Method
 
