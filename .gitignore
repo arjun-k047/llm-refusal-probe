@@ -1,4 +1,7 @@
-results/
+results/*
+!results/README.md
+!results/raw.jsonl
+!results/labelled.jsonl
 __pycache__/
 .pytest_cache/
 *.env
